@@ -324,3 +324,50 @@ def _remove_file(wiki_id: int):
     path = WIKI_DIR / f"{_fmt_id(wiki_id)}.md"
     if path.exists():
         path.unlink()
+
+
+# ---------------------------------------------------------------------------
+# Direct create / update (no LLM)
+# ---------------------------------------------------------------------------
+
+def create_article(
+    title: str,
+    summary: str,
+    topics: str,
+    key_facts: str,
+    source: str,
+    body: str,
+) -> int:
+    """Create a wiki article directly without LLM processing."""
+    wiki_id = insert_wiki(
+        title=title,
+        summary=summary,
+        topics=topics,
+        key_facts=key_facts,
+        source=source,
+    )
+    _write_leaf(wiki_id, {
+        "title": title,
+        "summary": summary,
+        "topics": topics,
+        "key_facts": key_facts,
+        "source": source,
+        "body": body,
+    })
+    return wiki_id
+
+
+def update_content(wiki_id: int, content: str):
+    """Overwrite wiki file content directly and refresh updated_at."""
+    node = get_wiki(wiki_id)
+    if not node:
+        raise ValueError(f"Wiki {_fmt_id(wiki_id)} not found.")
+    path = WIKI_DIR / f"{_fmt_id(wiki_id)}.md"
+    path.write_text(content)
+    import re
+    first_line = content.split("\n")[0] if content else ""
+    m = re.search(r"#\s*\d+\s*[—\-]\s*(.+)", first_line)
+    kwargs = {}
+    if m:
+        kwargs["title"] = m.group(1).strip()
+    update_wiki(wiki_id, **kwargs)

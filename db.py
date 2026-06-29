@@ -116,3 +116,12 @@ def has_live_children(parent_id: int) -> bool:
             (parent_id,),
         ).fetchone()[0]
         return count > 0
+
+
+def get_all() -> list[dict]:
+    """Return all non-deleted wiki nodes ordered by id."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM wiki WHERE is_deleted = 0 ORDER BY id"
+        ).fetchall()
+        return [dict(r) for r in rows]

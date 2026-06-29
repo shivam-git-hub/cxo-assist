@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CXO Assist</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+/* ── Variables ──────────────────────────────────────────────────────────── */
+:root {
+  --ink:        #0B0F1A;
+  --surface:    #111720;
+  --raised:     #18202E;
+  --hover:      #1E2840;
+  --border:     #1D2840;
+  --border-2:   #273450;
+  --gold:       #C8A45D;
+  --gold-soft:  rgba(200,164,93,.10);
+  --gold-mid:   rgba(200,164,93,.18);
+  --gold-line:  rgba(200,164,93,.30);
+  --text:       #D2DCF0;
+  --text-2:     #6C7E9E;
+  --text-3:     #384A63;
+  --cluster:    #7BA4E0;
+  --leaf:       #4CC9A0;
+  --stale:      #D4944A;
+  --danger:     #C25858;
+  --danger-bg:  rgba(194,88,88,.10);
+  --success:    #3CBD8A;
+  --sb-w:       210px;
+  --panel-w:    460px;
+  --r:          4px;
+}
+
+/* ── Reset ──────────────────────────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--ink);color:var(--text);display:flex;font-size:14px;line-height:1.5}
+button,input,textarea,select{font-family:inherit}
+a{text-decoration:none;color:inherit}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border-2);border-radius:2px}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+#sidebar{
+  width:var(--sb-w);flex-shrink:0;height:100vh;
+  background:var(--surface);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+}
+.logo{
+  padding:20px 18px 18px;border-bottom:1px solid var(--border);
+  display:flex;align-items:baseline;gap:6px;
+}
+.logo-name{
+  font-family:Georgia,'Times New Roman',serif;font-size:16px;font-weight:600;
+  color:var(--text);letter-spacing:.01em;
+}
+.logo-tag{
+  font-size:9px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--gold);opacity:.8;
+}
+.nav-section{padding:12px 10px 4px}
+.nav-label{
+  font-size:9px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--text-3);padding:0 8px 6px;display:block;
+}
+.nav-item{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;
+  border-radius:var(--r);color:var(--text-2);font-size:13px;font-weight:500;
+  cursor:pointer;transition:background .12s,color .12s;width:100%;border:none;
+  background:transparent;text-align:left;
+}
+.nav-item:hover{background:var(--hover);color:var(--text)}
+.nav-item.active{background:var(--gold-soft);color:var(--gold)}
+.nav-item svg{width:15px;height:15px;flex-shrink:0;opacity:.8}
+.nav-item.active svg{opacity:1}
+
+.sidebar-stats{
+  margin-top:auto;padding:14px 18px;border-top:1px solid var(--border);
+}
+.stat-row{display:flex;justify-content:space-between;padding:3px 0;font-size:11px}
+.stat-label{color:var(--text-3)}
+.stat-val{
+  font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:10px;
+  color:var(--text-2);letter-spacing:.04em;
+}
+
+/* ── Main container ──────────────────────────────────────────────────────── */
+#app{flex:1;display:flex;min-width:0;overflow:hidden}
+
+/* ── Views ───────────────────────────────────────────────────────────────── */
+.view{display:none;flex:1;flex-direction:column;overflow:hidden;min-width:0}
+.view.active{display:flex}
+
+.view-header{padding:22px 28px 0;flex-shrink:0}
+.view-title{font-family:Georgia,'Times New Roman',serif;font-size:21px;font-weight:500;color:var(--text);letter-spacing:-.01em}
+.view-sub{font-size:12px;color:var(--text-3);margin-top:2px}
+
+.header-controls{
+  display:flex;align-items:center;gap:10px;
+  margin-top:14px;padding-bottom:14px;border-bottom:1px solid var(--border);
+}
+
+/* ── Search ─────────────────────────────────────────────────────────────── */
+.search-wrap{flex:1;position:relative;max-width:340px}
+.search-wrap svg{
+  position:absolute;left:10px;top:50%;transform:translateY(-50%);
+  width:14px;height:14px;color:var(--text-3);pointer-events:none;
+}
+.search-input{
+  width:100%;background:var(--raised);border:1px solid var(--border);
+  border-radius:var(--r);padding:7px 10px 7px 30px;font-size:13px;
+  color:var(--text);outline:none;transition:border-color .15s;
+}
+.search-input:focus{border-color:var(--gold-line)}
+.search-input::placeholder{color:var(--text-3)}
+
+/* ── Toggle ─────────────────────────────────────────────────────────────── */
+.toggle-grp{
+  display:flex;background:var(--raised);border:1px solid var(--border);
+  border-radius:var(--r);overflow:hidden;
+}
+.toggle-btn{
+  padding:6px 13px;font-size:12px;font-weight:500;background:transparent;
+  border:none;color:var(--text-2);cursor:pointer;transition:all .12s;
+  display:flex;align-items:center;gap:5px;
+}
+.toggle-btn.active{background:var(--gold);color:#0B0F1A}
+.toggle-btn svg{width:12px;height:12px}
+
+/* ── Filter chips ─────────────────────────────────────────────────────────── */
+.filter-row{
+  display:flex;gap:6px;padding:10px 28px;flex-shrink:0;
+  border-bottom:1px solid var(--border);
+}
+.chip{
+  padding:4px 11px;font-size:11px;font-weight:500;border-radius:20px;
+  border:1px solid var(--border);background:transparent;
+  color:var(--text-2);cursor:pointer;transition:all .12s;
+}
+.chip:hover{border-color:var(--border-2);color:var(--text)}
+.chip.active{border-color:var(--gold-line);background:var(--gold-soft);color:var(--gold)}
+
+/* ── List view ───────────────────────────────────────────────────────────── */
+#list-view{flex:1;overflow-y:auto;padding:16px 28px 28px}
+.wiki-list{display:flex;flex-direction:column;gap:7px}
+
+.wiki-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:13px 15px;cursor:pointer;
+  transition:border-color .15s,background .15s;position:relative;
+}
+.wiki-card:hover{border-color:var(--border-2);background:var(--raised)}
+.wiki-card.selected{border-color:var(--gold-line);background:var(--gold-soft)}
+.wiki-card.selected .wiki-card-id{color:var(--gold)}
+
+.wiki-card-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.wiki-card-id{
+  font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:11px;font-weight:500;
+  color:var(--text-3);letter-spacing:.06em;flex-shrink:0;
+}
+.wiki-card-badges{display:flex;gap:5px;align-items:center}
+.wiki-card-actions{
+  margin-left:auto;display:flex;gap:4px;
+  opacity:0;transition:opacity .15s;
+}
+.wiki-card:hover .wiki-card-actions,.wiki-card.selected .wiki-card-actions{opacity:1}
+
+.wiki-title{font-size:13.5px;font-weight:600;color:var(--text);line-height:1.3;margin-bottom:4px}
+.wiki-summary{
+  font-size:12.5px;color:var(--text-2);line-height:1.55;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.wiki-footer{display:flex;align-items:center;gap:8px;margin-top:9px}
+.wiki-source{font-size:11px;color:var(--text-3);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wiki-date{font-size:11px;color:var(--text-3);margin-left:auto;white-space:nowrap}
+
+/* ── Badges ──────────────────────────────────────────────────────────────── */
+.badge{
+  font-size:9.5px;font-weight:600;padding:2px 6px;border-radius:3px;
+  letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;flex-shrink:0;
+}
+.badge-cluster{background:rgba(123,164,224,.12);color:var(--cluster);border:1px solid rgba(123,164,224,.22)}
+.badge-leaf{background:rgba(76,201,160,.10);color:var(--leaf);border:1px solid rgba(76,201,160,.18)}
+.badge-stale{background:rgba(212,148,74,.12);color:var(--stale);border:1px solid rgba(212,148,74,.22)}
+
+/* ── Tags ────────────────────────────────────────────────────────────────── */
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tag{
+  font-size:10.5px;padding:2px 7px;background:var(--hover);
+  color:var(--text-3);border-radius:2px;
+}
+
+/* ── Icon buttons ─────────────────────────────────────────────────────────── */
+.icon-btn{
+  width:27px;height:27px;border-radius:var(--r);
+  border:1px solid var(--border);background:transparent;
+  color:var(--text-2);cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:all .12s;flex-shrink:0;
+}
+.icon-btn:hover{background:var(--hover);border-color:var(--border-2);color:var(--text)}
+.icon-btn.danger:hover{background:var(--danger-bg);border-color:rgba(194,88,88,.3);color:var(--danger)}
+.icon-btn svg{width:13px;height:13px}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.btn{
+  display:inline-flex;align-items:center;gap:6px;padding:8px 14px;
+  border-radius:var(--r);font-size:12.5px;font-weight:500;cursor:pointer;
+  transition:all .15s;border:none;white-space:nowrap;
+}
+.btn-primary{background:var(--gold);color:#0B0F1A}
+.btn-primary:hover{background:#D9B570}
+.btn-secondary{background:var(--raised);border:1px solid var(--border);color:var(--text-2)}
+.btn-secondary:hover{border-color:var(--border-2);color:var(--text)}
+.btn-danger{background:var(--danger-bg);border:1px solid rgba(194,88,88,.25);color:var(--danger)}
+.btn-danger:hover{background:rgba(194,88,88,.15)}
+.btn:disabled{opacity:.45;cursor:not-allowed;pointer-events:none}
+.btn svg{width:13px;height:13px}
+
+/* ── Empty state ─────────────────────────────────────────────────────────── */
+.empty{text-align:center;padding:72px 20px}
+.empty-ico{
+  width:44px;height:44px;border-radius:10px;background:var(--raised);
+  border:1px solid var(--border);display:flex;align-items:center;justify-content:center;
+  margin:0 auto 14px;
+}
+.empty-ico svg{width:20px;height:20px;color:var(--text-3)}
+.empty-title{font-size:14px;font-weight:600;color:var(--text-2);margin-bottom:5px}
+.empty-sub{font-size:12px;color:var(--text-3);margin-bottom:16px}
+
+/* ── Graph ───────────────────────────────────────────────────────────────── */
+#graph-view{flex:1;overflow:hidden;position:relative}
+#wiki-graph{width:100%;height:100%;display:block}
+.tree-link{fill:none;stroke:var(--border-2);stroke-width:1.5}
+.node-circle{transition:filter .15s}
+.tree-node{cursor:pointer}
+.tree-node:hover .node-circle{filter:brightness(1.25)}
+.node-label{
+  font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;fill:var(--text-2);
+  user-select:none;pointer-events:none;
+}
+.node-id-label{
+  font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:9px;fill:var(--text-3);
+  user-select:none;pointer-events:none;
+}
+.node-stale-ring{stroke:var(--stale);stroke-width:1.5;fill:none;stroke-dasharray:3,2}
+
+/* List / graph container */
+#list-view{flex:1;overflow-y:auto;padding:16px 28px 28px}
+#graph-view{flex:1;position:relative;overflow:hidden}
+#wiki-graph{width:100%;height:100%;display:block}
+
+/* Graph toolbar */
+.graph-toolbar{
+  position:absolute;bottom:18px;left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:8px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:6px 12px;
+}
+.graph-legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text-2)}
+.legend-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.graph-sep{width:1px;height:16px;background:var(--border);margin:0 2px}
+.graph-zoom-btn{
+  width:26px;height:26px;border:1px solid var(--border);background:var(--raised);
+  border-radius:var(--r);color:var(--text-2);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;
+  transition:all .12s;
+}
+.graph-zoom-btn:hover{border-color:var(--border-2);color:var(--text)}
+
+/* ── Detail Panel ─────────────────────────────────────────────────────────── */
+#detail-panel{
+  width:var(--panel-w);flex-shrink:0;height:100vh;
+  background:var(--surface);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;
+  transition:width .18s ease;
+}
+#detail-panel.closed{width:0;border-left:none}
+
+.panel-top{padding:16px 20px;border-bottom:1px solid var(--border);flex-shrink:0}
+.panel-docnum{
+  font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:20px;font-weight:500;
+  color:var(--gold);letter-spacing:.08em;margin-bottom:4px;display:flex;
+  align-items:center;gap:8px;
+}
+.panel-docnum-badges{display:flex;gap:5px;align-items:center}
+.panel-title{font-size:15px;font-weight:600;color:var(--text);line-height:1.35}
+
+.panel-meta{
+  padding:12px 20px;border-bottom:1px solid var(--border);flex-shrink:0;
+}
+.meta-row{display:flex;gap:0;padding:3px 0;font-size:12px}
+.meta-key{color:var(--text-3);width:60px;flex-shrink:0}
+.meta-val{color:var(--text-2);flex:1;min-width:0}
+
+.panel-actions{
+  padding:11px 20px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:7px;flex-shrink:0;
+}
+.panel-content{flex:1;overflow-y:auto;padding:20px}
+
+/* ── Markdown ─────────────────────────────────────────────────────────────── */
+.md-body{font-size:13px;line-height:1.75;color:var(--text-2)}
+.md-body h1{font-size:17px;font-weight:700;color:var(--text);margin:0 0 .6em}
+.md-body h2{font-size:14px;font-weight:600;color:var(--text);margin:1.4em 0 .4em}
+.md-body h3{font-size:13px;font-weight:600;color:var(--text-2);margin:1.2em 0 .3em}
+.md-body p{margin-bottom:.75em}
+.md-body ul,.md-body ol{padding-left:18px;margin-bottom:.75em}
+.md-body li{margin-bottom:.2em}
+.md-body code{
+  font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:11.5px;
+  background:var(--hover);padding:1px 5px;border-radius:2px;color:var(--gold);
+}
+.md-body pre{background:var(--raised);padding:12px;border-radius:var(--r);overflow-x:auto;margin:.75em 0}
+.md-body pre code{background:none;padding:0;color:var(--text-2)}
+.md-body hr{border:none;border-top:1px solid var(--border);margin:1.4em 0}
+.md-body strong{color:var(--text);font-weight:600}
+.md-body blockquote{border-left:3px solid var(--gold-line);padding-left:12px;color:var(--text-2)}
+.md-body a{color:var(--gold);opacity:.9}
+.md-body table{width:100%;border-collapse:collapse;margin:.75em 0;font-size:12px}
+.md-body th{text-align:left;padding:6px 10px;border-bottom:1px solid var(--border-2);color:var(--text);font-weight:600}
+.md-body td{padding:5px 10px;border-bottom:1px solid var(--border)}
+
+/* Edit textarea */
+.edit-ta{
+  width:100%;height:100%;min-height:300px;background:transparent;border:none;outline:none;
+  font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:12px;color:var(--text-2);
+  resize:none;line-height:1.65;
+}
+
+/* ── Ingest view ─────────────────────────────────────────────────────────── */
+.ingest-body{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.tabs-row{
+  display:flex;padding:0 28px;border-bottom:1px solid var(--border);
+  flex-shrink:0;margin-top:6px;
+}
+.tab{
+  padding:10px 16px;font-size:13px;font-weight:500;color:var(--text-2);
+  cursor:pointer;border-bottom:2px solid transparent;transition:all .12s;
+  background:none;border-top:none;border-left:none;border-right:none;
+}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--gold);border-bottom-color:var(--gold)}
+
+.ingest-pane{display:none;flex:1;overflow-y:auto;padding:24px 28px}
+.ingest-pane.active{display:block}
+
+.note{
+  font-size:12px;color:var(--text-3);margin-bottom:14px;padding:10px 12px;
+  background:var(--raised);border:1px solid var(--border);border-radius:var(--r);
+  border-left:3px solid var(--gold-line);
+}
+.note strong{color:var(--text-2)}
+
+/* Drop zone */
+.drop-zone{
+  border:2px dashed var(--border-2);border-radius:var(--r);padding:36px 20px;
+  text-align:center;cursor:pointer;transition:all .2s;position:relative;
+  margin-bottom:16px;
+}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--gold-line);background:var(--gold-soft)}
+.drop-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.drop-zone-ico{
+  width:40px;height:40px;background:var(--raised);border:1px solid var(--border);
+  border-radius:8px;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;
+}
+.drop-zone-ico svg{width:18px;height:18px;color:var(--text-3)}
+.drop-zone-title{font-size:13.5px;font-weight:600;color:var(--text);margin-bottom:3px}
+.drop-zone-sub{font-size:12px;color:var(--text-3)}
+#drop-filename{font-size:12px;color:var(--gold);margin-top:8px;font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace}
+
+/* Form elements */
+.form-group{margin-bottom:14px}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-label{display:block;font-size:11.5px;font-weight:600;color:var(--text-3);margin-bottom:6px;letter-spacing:.04em;text-transform:uppercase}
+.form-input{
+  width:100%;background:var(--raised);border:1px solid var(--border);
+  border-radius:var(--r);padding:8px 10px;font-size:13px;color:var(--text);
+  outline:none;transition:border-color .15s;
+}
+.form-input:focus{border-color:var(--gold-line)}
+.form-input::placeholder{color:var(--text-3)}
+.form-ta{resize:vertical;min-height:80px;line-height:1.55}
+.form-mono{font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:12px}
+
+/* Preview box */
+.preview-box{
+  background:var(--raised);border:1px solid var(--border);border-radius:var(--r);
+  overflow:hidden;margin-top:14px;
+}
+.preview-box-hdr{
+  padding:7px 12px;background:var(--hover);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.preview-box-fname{font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:11px;color:var(--text-3)}
+.preview-ta{
+  width:100%;min-height:260px;background:transparent;border:none;outline:none;
+  font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:12px;color:var(--text-2);
+  padding:12px;resize:none;line-height:1.6;
+}
+
+/* ── Chat view ───────────────────────────────────────────────────────────── */
+.chat-layout{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.chat-context-bar{
+  padding:8px 28px;background:var(--raised);border-bottom:1px solid var(--border);
+  font-size:11.5px;color:var(--text-3);display:flex;align-items:center;gap:6px;
+  flex-shrink:0;
+}
+.ctx-dot{width:6px;height:6px;border-radius:50%;background:var(--leaf);flex-shrink:0}
+.ctx-dot.off{background:var(--text-3)}
+
+#chat-messages{
+  flex:1;overflow-y:auto;padding:20px 28px;display:flex;flex-direction:column;gap:14px;
+}
+.msg{display:flex;gap:10px;max-width:660px}
+.msg.user{align-self:flex-end;flex-direction:row-reverse}
+.msg.assistant{align-self:flex-start}
+.msg-av{
+  width:29px;height:29px;border-radius:5px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;flex-shrink:0;letter-spacing:.02em;
+}
+.msg.user .msg-av{background:var(--gold);color:#0B0F1A}
+.msg.assistant .msg-av{background:var(--raised);border:1px solid var(--border);color:var(--text-2)}
+.msg-bubble{
+  padding:10px 13px;border-radius:var(--r);font-size:13px;line-height:1.6;white-space:pre-wrap;
+}
+.msg.user .msg-bubble{background:var(--gold-soft);border:1px solid var(--gold-line);color:var(--text)}
+.msg.assistant .msg-bubble{background:var(--raised);border:1px solid var(--border);color:var(--text)}
+.msg-bubble.err{background:var(--danger-bg);border-color:rgba(194,88,88,.2);color:var(--text-2)}
+.msg-bubble.typing{color:var(--text-3);font-style:italic}
+
+.chat-input-area{padding:14px 28px 20px;border-top:1px solid var(--border);flex-shrink:0}
+.chat-input-wrap{
+  display:flex;gap:10px;background:var(--raised);border:1px solid var(--border);
+  border-radius:var(--r);padding:9px 12px;align-items:flex-end;
+  transition:border-color .15s;
+}
+.chat-input-wrap:focus-within{border-color:var(--gold-line)}
+#chat-input{
+  flex:1;background:transparent;border:none;outline:none;
+  font-size:13.5px;color:var(--text);resize:none;max-height:120px;min-height:22px;line-height:1.5;
+}
+#chat-input::placeholder{color:var(--text-3)}
+.chat-send{
+  width:30px;height:30px;background:var(--gold);border:none;border-radius:var(--r);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:background .12s;flex-shrink:0;
+}
+.chat-send:hover{background:#D9B570}
+.chat-send svg{width:14px;height:14px;color:#0B0F1A}
+.chat-send:disabled{opacity:.4;cursor:not-allowed}
+.chat-hint{font-size:11px;color:var(--text-3);margin-top:6px}
+
+/* ── Spinner / Toast ─────────────────────────────────────────────────────── */
+.spinner{
+  width:14px;height:14px;border:2px solid var(--border-2);
+  border-top-color:var(--gold);border-radius:50%;animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+#toast{
+  position:fixed;bottom:22px;right:22px;padding:9px 15px;border-radius:var(--r);
+  font-size:12.5px;font-weight:500;z-index:9999;
+  transition:opacity .2s,transform .2s;transform:translateY(6px);opacity:0;pointer-events:none;
+}
+#toast.show{transform:translateY(0);opacity:1}
+#toast.ok{background:rgba(60,189,138,.12);border:1px solid rgba(60,189,138,.25);color:var(--success)}
+#toast.err{background:var(--danger-bg);border:1px solid rgba(194,88,88,.25);color:var(--danger)}
+
+/* ── Confirm overlay inside panel ─────────────────────────────────────────── */
+.confirm-box{
+  background:var(--raised);border:1px solid var(--border);border-radius:var(--r);
+  padding:16px;margin-top:4px;
+}
+.confirm-box p{font-size:13px;color:var(--text-2);margin-bottom:14px;line-height:1.5}
+.confirm-box strong{color:var(--text)}
+.confirm-actions{display:flex;gap:8px}
+</style>
+</head>
+<body>
+
+<!-- ── Sidebar ──────────────────────────────────────────────────────────── -->
+<aside id="sidebar">
+  <div class="logo">
+    <span class="logo-name">CXO Assist</span>
+    <span class="logo-tag">Intelligence Layer</span>
+  </div>
+  <div class="nav-section">
+    <span class="nav-label">Workspace</span>
+    <button class="nav-item active" data-view="library">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V6a2 2 0 012-2h13a.5.5 0 01.5.5v13.5"/><path d="M4 19a2 2 0 002 2h13a.5.5 0 00.5-.5V19"/><path d="M9 6v13"/></svg>
+      Knowledge Base
+    </button>
+    <button class="nav-item" data-view="ingest">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      Ingest
+    </button>
+    <button class="nav-item" data-view="chat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+      Chat
+    </button>
+  </div>
+
+  <div class="sidebar-stats">
+    <div class="stat-row"><span class="stat-label">Total articles</span><span class="stat-val" id="s-total">—</span></div>
+    <div class="stat-row"><span class="stat-label">Clusters</span><span class="stat-val" id="s-clusters">—</span></div>
+    <div class="stat-row"><span class="stat-label">Leaves</span><span class="stat-val" id="s-leaves">—</span></div>
+  </div>
+</aside>
+
+<!-- ── Main app ──────────────────────────────────────────────────────────── -->
+<div id="app">
+
+  <!-- ── Library view ─────────────────────────────────────────────────── -->
+  <div id="view-library" class="view active">
+    <div class="view-header">
+      <div class="view-title">Knowledge Base</div>
+      <div class="view-sub" id="lib-sub">Loading…</div>
+      <div class="header-controls">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="search" class="search-input" placeholder="Search articles, topics, sources…">
+        </div>
+        <div class="toggle-grp">
+          <button class="toggle-btn active" id="btn-list">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            List
+          </button>
+          <button class="toggle-btn" id="btn-graph">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v4M12 11l-6 6M12 11l6 6"/></svg>
+            Graph
+          </button>
+        </div>
+        <button class="btn btn-primary" onclick="showView('ingest')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          New Article
+        </button>
+      </div>
+    </div>
+
+    <div class="filter-row">
+      <button class="chip active" data-filter="all">All</button>
+      <button class="chip" data-filter="leaves">Documents</button>
+      <button class="chip" data-filter="clusters">Clusters</button>
+      <button class="chip" data-filter="stale">Stale</button>
+    </div>
+
+    <div id="list-view">
+      <div id="wiki-list" class="wiki-list"></div>
+    </div>
+
+    <div id="graph-view" style="display:none">
+      <svg id="wiki-graph"></svg>
+      <div class="graph-toolbar">
+        <div class="graph-legend-item"><div class="legend-dot" style="background:var(--leaf)"></div>Leaf</div>
+        <div class="graph-legend-item"><div class="legend-dot" style="background:var(--cluster)"></div>Cluster</div>
+        <div class="graph-legend-item">
+          <div class="legend-dot" style="background:none;border:1.5px dashed var(--stale);width:8px;height:8px;border-radius:50%"></div>Stale
+        </div>
+        <div class="graph-sep"></div>
+        <button class="graph-zoom-btn" onclick="graphZoomIn()">+</button>
+        <button class="graph-zoom-btn" onclick="graphZoomOut()">−</button>
+        <button class="graph-zoom-btn" onclick="graphReset()" title="Reset zoom" style="font-size:11px">⌖</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Ingest view ───────────────────────────────────────────────────── -->
+  <div id="view-ingest" class="view">
+    <div class="view-header">
+      <div class="view-title">Ingest</div>
+      <div class="view-sub">Add documents or create articles manually</div>
+    </div>
+    <div class="ingest-body">
+      <div class="tabs-row">
+        <button class="tab active" data-tab="file">Upload File</button>
+        <button class="tab" data-tab="text">Paste Text</button>
+        <button class="tab" data-tab="direct">Direct Create</button>
+      </div>
+
+      <!-- File pane -->
+      <div class="ingest-pane active" data-pane="file">
+        <div class="note">
+          <strong>Requires LLM</strong> — Upload a PDF, PPTX, or DOCX. The LLM will parse and compile it into a wiki article. Implement <code>call_llm()</code> in <code>llm.py</code> to enable.
+        </div>
+        <div id="drop-zone" class="drop-zone">
+          <input type="file" id="file-input" accept=".pdf,.pptx,.docx,.ppt,.doc">
+          <div class="drop-zone-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          </div>
+          <div class="drop-zone-title">Drop a file, or click to browse</div>
+          <div class="drop-zone-sub">PDF, PPTX, DOCX — max 50 MB</div>
+          <div id="drop-filename"></div>
+        </div>
+        <button id="btn-file-ingest" class="btn btn-primary" disabled onclick="handleFileIngest()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Process via LLM
+        </button>
+      </div>
+
+      <!-- Text pane -->
+      <div class="ingest-pane" data-pane="text">
+        <div class="note">
+          <strong>Requires LLM</strong> — Paste raw document text. The LLM will compile it into a structured wiki article with summary, topics, and key facts.
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Filename / Reference</label>
+            <input id="txt-filename" class="form-input" placeholder="q3_report.txt">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Document Text</label>
+          <textarea id="txt-body" class="form-input form-ta" rows="7" placeholder="Paste the full document text here…"></textarea>
+        </div>
+        <button id="btn-txt-process" class="btn btn-primary" onclick="handleTextProcess()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Process via LLM
+        </button>
+
+        <div id="txt-preview" style="display:none;margin-top:20px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+            <span style="font-size:12.5px;font-weight:600;color:var(--text-2)">Preview — review and edit before saving</span>
+            <button class="btn btn-primary" onclick="handleTextSubmit()">Save to Wiki</button>
+          </div>
+          <div class="preview-box">
+            <div class="preview-box-hdr">
+              <span class="preview-box-fname">wiki/XXXX.md</span>
+            </div>
+            <textarea id="txt-preview-ta" class="preview-ta" spellcheck="false"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Direct create pane -->
+      <div class="ingest-pane" data-pane="direct">
+        <div class="note">
+          <strong>No LLM needed</strong> — Manually define all fields and write the article body in Markdown. The article is saved directly to the wiki.
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Title <span style="color:var(--danger)">*</span></label>
+            <input id="d-title" class="form-input" placeholder="Q3 2026 Financial Report">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Source</label>
+            <input id="d-source" class="form-input" placeholder="manual">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Summary</label>
+          <input id="d-summary" class="form-input" placeholder="One or two sentences describing the article.">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Topics <span style="color:var(--text-3)">(comma-separated)</span></label>
+          <input id="d-topics" class="form-input" placeholder="finance, q3-2026, reports">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Key Facts <span style="color:var(--text-3)">(one per line: Key: Value)</span></label>
+          <textarea id="d-facts" class="form-input form-ta" rows="3" placeholder="Revenue: $4.2M&#10;Growth: +18% YoY&#10;Lead: Rohan"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Body <span style="color:var(--text-3)">(Markdown)</span></label>
+          <textarea id="d-body" class="form-input form-ta form-mono" rows="8" placeholder="## Overview&#10;&#10;Write the full article content here using Markdown."></textarea>
+        </div>
+        <button class="btn btn-primary" onclick="handleDirectCreate()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          Create Article
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Chat view ─────────────────────────────────────────────────────── -->
+  <div id="view-chat" class="view">
+    <div class="view-header">
+      <div class="view-title">Chat</div>
+      <div class="view-sub">Ask the AI agent about your knowledge base</div>
+    </div>
+    <div class="chat-layout">
+      <div class="chat-context-bar">
+        <div class="ctx-dot off" id="ctx-dot"></div>
+        <span id="ctx-label">LLM not configured — implement call_llm() to enable chat</span>
+      </div>
+      <div id="chat-messages"></div>
+      <div class="chat-input-area">
+        <div class="chat-input-wrap">
+          <textarea id="chat-input" rows="1" placeholder="Ask a question about your documents…"></textarea>
+          <button class="chat-send" id="chat-send" onclick="handleChatSend()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </div>
+        <div class="chat-hint">Enter to send · Shift+Enter for new line</div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- #app -->
+
+<!-- ── Detail panel ──────────────────────────────────────────────────────── -->
+<aside id="detail-panel" class="closed">
+  <div class="panel-top">
+    <div class="panel-docnum">
+      <span id="p-id">0000</span>
+      <div class="panel-docnum-badges" id="p-badges"></div>
+    </div>
+    <div class="panel-title" id="p-title"></div>
+  </div>
+  <div class="panel-meta" id="p-meta"></div>
+  <div class="panel-actions" id="p-actions"></div>
+  <div class="panel-content" id="p-content"></div>
+</aside>
+
+<div id="toast"></div>
+
+<!-- ── Scripts ───────────────────────────────────────────────────────────── -->
+<script>
+// ── Base URL ─────────────────────────────────────────────────────────────
+// Empty string = same origin (default when served by FastAPI at localhost:8000).
+// Change to e.g. 'http://localhost:8000' if you open index.html from disk
+// or run the frontend on a different port.
+const BASE_URL = ''
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* State                                                                      */
+/* ────────────────────────────────────────────────────────────────────────── */
+const S = {
+  view: 'library',
+  mode: 'list',          // list | graph
+  filter: 'all',
+  search: '',
+  wikis: [],
+  selId: null,
+  panelMode: 'view',     // view | edit
+  editSrc: '',
+  chat: [],
+  chatBusy: false,
+  ingestTab: 'file',
+  ingestFile: null,
+  graphZoom: null,
+  graphSvg: null,
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* API                                                                        */
+/* ────────────────────────────────────────────────────────────────────────── */
+async function req(url, opts = {}) {
+  const r = await fetch(BASE_URL + url, opts)
+  if (!r.ok) {
+    let msg = await r.text()
+    try { msg = JSON.parse(msg).detail || msg } catch(_) {}
+    throw new Error(msg)
+  }
+  return r
+}
+
+async function loadAll() {
+  const r = await req('/wikis')
+  S.wikis = await r.json()
+  updateStats()
+}
+
+async function wikiContent(id) {
+  const r = await req(`/wiki/${id}`)
+  return r.text()
+}
+
+async function wikiDelete(id) {
+  await req(`/wiki/${id}`, { method: 'DELETE' })
+}
+
+async function wikiSaveContent(id, content) {
+  await req(`/wiki/${id}/content`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content }),
+  })
+}
+
+async function wikiCreate(data) {
+  const r = await req('/wiki', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+  return r.json()
+}
+
+async function wikiIngestFile(file) {
+  const fd = new FormData()
+  fd.append('file', file)
+  const r = await req('/ingest', { method: 'POST', body: fd })
+  return r.json()
+}
+
+async function wikiIngestText(text, filename) {
+  const r = await req('/ingest/text', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, filename }),
+  })
+  return r.text()
+}
+
+async function chatSend(msg) {
+  const r = await req('/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: msg }),
+  })
+  return r.json()
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* Nav                                                                        */
+/* ────────────────────────────────────────────────────────────────────────── */
+function showView(v) {
+  S.view = v
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('active'))
+  document.getElementById('view-' + v).classList.add('active')
+  document.querySelectorAll('.nav-item').forEach(el =>
+    el.classList.toggle('active', el.dataset.view === v)
+  )
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* Stats                                                                      */
+/* ────────────────────────────────────────────────────────────────────────── */
+function updateStats() {
+  const clusters = S.wikis.filter(w => w.source === '(generated)').length
+  document.getElementById('s-total').textContent = S.wikis.length
+  document.getElementById('s-clusters').textContent = clusters
+  document.getElementById('s-leaves').textContent = S.wikis.length - clusters
+  const sub = S.wikis.length === 0
+    ? 'No articles yet'
+    : `${S.wikis.length} article${S.wikis.length === 1 ? '' : 's'}`
+  document.getElementById('lib-sub').textContent = sub
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* Library                                                                    */
+/* ────────────────────────────────────────────────────────────────────────── */
+function filteredWikis() {
+  const q = S.search.toLowerCase()
+  return S.wikis.filter(w => {
+    if (S.filter === 'leaves' && w.source === '(generated)') return false
+    if (S.filter === 'clusters' && w.source !== '(generated)') return false
+    if (S.filter === 'stale' && !w.is_stale) return false
+    if (!q) return true
+    return [w.title, w.summary, w.topics, w.source]
+      .some(f => (f || '').toLowerCase().includes(q))
+  })
+}
+
+function renderLibrary() {
+  const wikis = filteredWikis()
+  if (S.mode === 'list') {
+    document.getElementById('list-view').style.display = ''
+    document.getElementById('graph-view').style.display = 'none'
+    renderList(wikis)
+  } else {
+    document.getElementById('list-view').style.display = 'none'
+    document.getElementById('graph-view').style.display = ''
+    renderGraph(wikis)
+  }
+}
+
+function renderList(wikis) {
+  const el = document.getElementById('wiki-list')
+  if (!wikis.length) {
+    const isEmpty = S.wikis.length === 0
+    el.innerHTML = `
+      <div class="empty">
+        <div class="empty-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19V6a2 2 0 012-2h13a.5.5 0 01.5.5v13.5"/><path d="M4 19a2 2 0 002 2h13a.5.5 0 00.5-.5V19"/><path d="M9 6v13"/></svg>
+        </div>
+        <div class="empty-title">${isEmpty ? 'No articles yet' : 'No results'}</div>
+        <div class="empty-sub">${isEmpty ? 'Upload a document or create an article to get started.' : 'Try adjusting your search or filter.'}</div>
+        ${isEmpty ? `<button class="btn btn-primary" onclick="showView('ingest')">Add first article</button>` : ''}
+      </div>`
+    return
+  }
+  el.innerHTML = wikis.map(cardHTML).join('')
+}
+
+function cardHTML(w) {
+  const isCls = w.source === '(generated)'
+  const sel = S.selId === w.id ? 'selected' : ''
+  const fid = String(w.id).padStart(4, '0')
+  const topics = (w.topics || '').split(',').filter(t => t.trim()).slice(0, 3)
+    .map(t => `<span class="tag">${esc(t.trim())}</span>`).join('')
+  const badges = [
+    isCls ? `<span class="badge badge-cluster">cluster</span>` : `<span class="badge badge-leaf">leaf</span>`,
+    w.is_stale ? `<span class="badge badge-stale">stale</span>` : '',
+  ].join('')
+  return `
+<div class="wiki-card ${sel}" data-id="${w.id}" onclick="openWiki(${w.id})">
+  <div class="wiki-card-top">
+    <div class="wiki-card-badges">
+      <span class="wiki-card-id">${fid}</span>
+      ${badges}
+    </div>
+    <div class="wiki-card-actions">
+      <button class="icon-btn" onclick="event.stopPropagation();editWiki(${w.id})" title="Edit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+      </button>
+      <button class="icon-btn danger" onclick="event.stopPropagation();promptDelete(${w.id})" title="Delete">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="wiki-title">${esc(w.title)}</div>
+  <div class="wiki-summary">${esc(w.summary || '')}</div>
+  <div class="wiki-footer">
+    <div class="tags">${topics}</div>
+    <span class="wiki-source">${esc(w.source || '')}</span>
+    <span class="wiki-date">${w.updated_at || ''}</span>
+  </div>
+</div>`
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* Graph (D3)                                                                 */
+/* ────────────────────────────────────────────────────────────────────────── */
+let d3Zoom = null, d3Root = null, d3Svg = null
+
+function renderGraph(wikis) {
+  const svgEl = document.getElementById('wiki-graph')
+  const svg = d3.select(svgEl)
+  svg.selectAll('*').remove()
+  S.graphSvg = svg
+
+  if (!wikis.length) {
+    svg.append('text').attr('x', '50%').attr('y', '50%')
+      .attr('text-anchor', 'middle').attr('fill', '#384A63').attr('font-size', '13')
+      .text('No articles to display')
+    return
+  }
+
+  const W = svgEl.clientWidth || 800
+  const H = svgEl.clientHeight || 500
+
+  // Build map
+  const m = {}
+  wikis.forEach(w => { m[w.id] = { ...w, children: [] } })
+  const roots = []
+  wikis.forEach(w => {
+    const p = w.parent_id && m[w.parent_id]
+    if (p) p.children.push(m[w.id])
+    else roots.push(m[w.id])
+  })
+
+  const rootData = roots.length === 1
+    ? roots[0]
+    : { id: -1, title: 'Knowledge Base', source: null, isRoot: true, children: roots }
+
+  d3Root = d3.hierarchy(rootData)
+  const layout = d3.tree().nodeSize([34, 230])
+  layout(d3Root)
+
+  let minX = Infinity, maxX = -Infinity
+  d3Root.each(d => { minX = Math.min(minX, d.x); maxX = Math.max(maxX, d.x) })
+
+  const g = svg.append('g')
+  const initX = 80
+  const initY = H / 2 - (minX + maxX) / 2
+
+  d3Zoom = d3.zoom().scaleExtent([0.15, 2.5]).on('zoom', e => g.attr('transform', e.transform))
+  svg.call(d3Zoom)
+  svg.call(d3Zoom.transform, d3.zoomIdentity.translate(initX, initY))
+
+  // Links
+  g.selectAll('.tree-link')
+    .data(d3Root.links())
+    .join('path')
+    .attr('class', 'tree-link')
+    .attr('d', d3.linkHorizontal().x(d => d.y).y(d => d.x))
+
+  // Nodes
+  const node = g.selectAll('.tree-node')
+    .data(d3Root.descendants())
+    .join('g')
+    .attr('class', 'tree-node')
+    .attr('transform', d => `translate(${d.y},${d.x})`)
+    .on('click', (_, d) => { if (d.data.id > 0) openWiki(d.data.id) })
+
+  // Stale ring
+  node.filter(d => d.data.is_stale)
+    .append('circle').attr('r', 11).attr('class', 'node-stale-ring')
+
+  // Main circle
+  node.append('circle')
+    .attr('r', 7)
+    .attr('class', 'node-circle')
+    .attr('fill', d => {
+      if (d.data.isRoot) return '#384A63'
+      return d.data.source === '(generated)' ? 'var(--cluster)' : 'var(--leaf)'
+    })
+    .attr('stroke', d => S.selId === d.data.id ? '#fff' : 'none')
+    .attr('stroke-width', 2)
+
+  // ID label (small, above)
+  node.filter(d => d.data.id > 0)
+    .append('text')
+    .attr('class', 'node-id-label')
+    .attr('x', d => (d.children && d.children.length) ? -12 : 12)
+    .attr('y', -11)
+    .attr('text-anchor', d => (d.children && d.children.length) ? 'end' : 'start')
+    .text(d => String(d.data.id).padStart(4, '0'))
+
+  // Title label
+  node.append('text')
+    .attr('class', 'node-label')
+    .attr('x', d => (d.children && d.children.length) ? -12 : 12)
+    .attr('y', 4)
+    .attr('text-anchor', d => (d.children && d.children.length) ? 'end' : 'start')
+    .text(d => { const t = d.data.title || ''; return t.length > 26 ? t.slice(0, 26) + '…' : t })
+}
+
+function graphZoomIn()  { if (S.graphSvg && d3Zoom) S.graphSvg.transition().call(d3Zoom.scaleBy, 1.4) }
+function graphZoomOut() { if (S.graphSvg && d3Zoom) S.graphSvg.transition().call(d3Zoom.scaleBy, 0.7) }
+function graphReset()   {
+  if (!S.graphSvg || !d3Zoom) return
+  const svgEl = document.getElementById('wiki-graph')
+  const W = svgEl.clientWidth || 800, H = svgEl.clientHeight || 500
+  let minX = Infinity, maxX = -Infinity
+  if (d3Root) d3Root.each(d => { minX = Math.min(minX, d.x); maxX = Math.max(maxX, d.x) })
+  S.graphSvg.transition().call(d3Zoom.transform, d3.zoomIdentity.translate(80, H / 2 - (minX + maxX) / 2))
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* Detail panel                                                               */
+/* ────────────────────────────────────────────────────────────────────────── */
+async function openWiki(id) {
+  S.selId = id
+  S.panelMode = 'view'
+
+  // Highlight selected card
+  document.querySelectorAll('.wiki-card').forEach(el =>
+    el.classList.toggle('selected', parseInt(el.dataset.id) === id)
+  )
+
+  const panel = document.getElementById('detail-panel')
+  panel.classList.remove('closed')
+
+  const w = S.wikis.find(x => x.id === id)
+  if (!w) return
+  renderPanelHeader(w)
+  renderPanelMeta(w)
+  renderPanelActions()
+
+  document.getElementById('p-content').innerHTML =
+    `<div style="display:flex;justify-content:center;padding:40px"><div class="spinner"></div></div>`
+
+  try {
+    const content = await wikiContent(id)
+    S.editSrc = content
+    renderPanelView(content)
+  } catch (e) {
+    document.getElementById('p-content').innerHTML =
+      `<p style="color:var(--danger);font-size:12.5px">Failed to load: ${esc(e.message)}</p>`
+  }
+}
+
+function renderPanelHeader(w) {
+  document.getElementById('p-id').textContent = String(w.id).padStart(4, '0')
+  const isCls = w.source === '(generated)'
+  document.getElementById('p-badges').innerHTML = [
+    isCls ? `<span class="badge badge-cluster">cluster</span>` : `<span class="badge badge-leaf">leaf</span>`,
+    w.is_stale ? `<span class="badge badge-stale">stale</span>` : '',
+  ].join('')
+  document.getElementById('p-title').textContent = w.title
+}
+
+function renderPanelMeta(w) {
+  const rows = [
+    w.summary ? ['Summary', esc(w.summary)] : null,
+    w.topics ? ['Topics', `<div class="tags">${(w.topics||'').split(',').filter(t=>t.trim()).map(t=>`<span class="tag">${esc(t.trim())}</span>`).join('')}</div>`] : null,
+    ['Source', esc(w.source || '')],
+    ['Updated', w.updated_at || ''],
+    w.key_facts ? ['Key Facts', `<pre style="font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;font-size:11px;color:var(--text-2);white-space:pre-wrap;margin:0">${esc(w.key_facts)}</pre>`] : null,
+  ].filter(Boolean)
+  document.getElementById('p-meta').innerHTML = rows.map(([k, v]) =>
+    `<div class="meta-row"><span class="meta-key">${k}</span><span class="meta-val">${v}</span></div>`
+  ).join('')
+}
+
+function renderPanelActions() {
+  const isEdit = S.panelMode === 'edit'
+  document.getElementById('p-actions').innerHTML = isEdit ? `
+    <button class="btn btn-primary" onclick="saveEdit()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
+      Save
+    </button>
+    <button class="btn btn-secondary" onclick="toggleEdit()">Cancel</button>
+    <button class="btn btn-danger" onclick="promptDelete(${S.selId})" style="margin-left:auto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:12px;height:12px"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+      Delete
+    </button>
+    <button class="icon-btn" onclick="closePanel()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  ` : `
+    <button class="btn btn-secondary" onclick="toggleEdit()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:12px;height:12px"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+      Edit
+    </button>
+    <button class="btn btn-danger" onclick="promptDelete(${S.selId})">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:12px;height:12px"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+      Delete
+    </button>
+    <button class="icon-btn" onclick="closePanel()" style="margin-left:auto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  `
+}
+
+function renderPanelView(content) {
+  S.panelMode = 'view'
+  renderPanelActions()
+  document.getElementById('p-content').innerHTML =
+    `<div class="md-body" id="md-body"></div>`
+  document.getElementById('md-body').innerHTML = marked.parse(content)
+}
+
+function renderPanelEdit() {
+  S.panelMode = 'edit'
+  renderPanelActions()
+  document.getElementById('p-content').innerHTML =
+    `<textarea class="edit-ta" id="edit-ta" spellcheck="false"></textarea>`
+  const ta = document.getElementById('edit-ta')
+  ta.value = S.editSrc
+  ta.addEventListener('input', e => { S.editSrc = e.target.value })
+  ta.style.height = '100%'
+}
+
+function toggleEdit() {
+  if (S.panelMode === 'view') renderPanelEdit()
+  else renderPanelView(S.editSrc)
+}
+
+async function saveEdit() {
+  try {
+    await wikiSaveContent(S.selId, S.editSrc)
+    await loadAll()
+    const w = S.wikis.find(x => x.id === S.selId)
+    if (w) renderPanelHeader(w)
+    renderPanelView(S.editSrc)
+    renderLibrary()
+    toast('Saved', 'ok')
+  } catch (e) {
+    toast('Save failed: ' + e.message, 'err')
+  }
+}
+
+async function editWiki(id) {
+  await openWiki(id)
+  renderPanelEdit()
+}
+
+function closePanel() {
+  S.selId = null
+  document.getElementById('detail-panel').classList.add('closed')
+  document.querySelectorAll('.wiki-card').forEach(el => el.classList.remove('selected'))
+}
+
+function promptDelete(id) {
+  const w = S.wikis.find(x => x.id === id)
+  if (!w) return
+  const panel = document.getElementById('detail-panel')
+  panel.classList.remove('closed')
+  document.getElementById('p-content').innerHTML = `
+    <div class="confirm-box">
+      <p>Permanently delete <strong>${esc(w.title)}</strong>?<br>
+      If it has a parent cluster, the cluster will be regenerated (requires LLM).</p>
+      <div class="confirm-actions">
+        <button class="btn btn-danger" onclick="doDelete(${id})">Confirm Delete</button>
+        <button class="btn btn-secondary" onclick="openWiki(${id})">Cancel</button>
+      </div>
+    </div>`
+}
+
+async function doDelete(id) {
+  try {
+    await wikiDelete(id)
+    if (S.selId === id) closePanel()
+    await loadAll()
+    renderLibrary()
+    toast('Article deleted', 'ok')
+  } catch (e) {
+    toast('Delete failed: ' + e.message, 'err')
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* Ingest                                                                     */
+/* ────────────────────────────────────────────────────────────────────────── */
+function setTab(tab) {
+  S.ingestTab = tab
+  document.querySelectorAll('.tab').forEach(el =>
+    el.classList.toggle('active', el.dataset.tab === tab)
+  )
+  document.querySelectorAll('.ingest-pane').forEach(el =>
+    el.classList.toggle('active', el.dataset.pane === tab)
+  )
+}
+
+async function handleFileIngest() {
+  if (!S.ingestFile) return
+  const btn = document.getElementById('btn-file-ingest')
+  btn.disabled = true
+  btn.innerHTML = '<div class="spinner"></div> Processing…'
+  try {
+    const res = await wikiIngestFile(S.ingestFile)
+    await loadAll()
+    renderLibrary()
+    toast(`Ingested as article ${res.formatted_id}`, 'ok')
+    showView('library')
+  } catch (e) {
+    toast('Ingest failed: ' + shortErr(e.message), 'err')
+  } finally {
+    btn.disabled = false
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Process via LLM`
+    if (S.ingestFile) btn.disabled = false
+  }
+}
+
+async function handleTextProcess() {
+  const text = document.getElementById('txt-body').value.trim()
+  const filename = document.getElementById('txt-filename').value.trim() || 'pasted_text.txt'
+  if (!text) { toast('Paste some text first', 'err'); return }
+  const btn = document.getElementById('btn-txt-process')
+  btn.disabled = true
+  btn.innerHTML = '<div class="spinner"></div> Processing…'
+  try {
+    const md = await wikiIngestText(text, filename)
+    document.getElementById('txt-preview-ta').value = md
+    document.getElementById('txt-preview').style.display = ''
+    toast('Preview ready — review and save', 'ok')
+  } catch (e) {
+    toast('Processing failed: ' + shortErr(e.message), 'err')
+  } finally {
+    btn.disabled = false
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Process via LLM`
+  }
+}
+
+async function handleTextSubmit() {
+  const content = document.getElementById('txt-preview-ta').value.trim()
+  if (!content) return
+  const line1 = content.split('\n')[0] || ''
+  const m = line1.match(/^#\s*(?:XXXX|\d+)\s*[—\-]\s*(.+)/)
+  const title = m ? m[1].trim() : 'Untitled'
+  try {
+    const res = await wikiCreate({ title, summary: '', topics: '', key_facts: '', source: 'pasted_text', body: content })
+    await loadAll()
+    renderLibrary()
+    toast(`Saved as article ${res.formatted_id}`, 'ok')
+    showView('library')
+  } catch (e) {
+    toast('Save failed: ' + e.message, 'err')
+  }
+}
+
+async function handleDirectCreate() {
+  const title = document.getElementById('d-title').value.trim()
+  if (!title) { toast('Title is required', 'err'); return }
+  try {
+    const res = await wikiCreate({
+      title,
+      summary: document.getElementById('d-summary').value.trim(),
+      topics:  document.getElementById('d-topics').value.trim(),
+      key_facts: document.getElementById('d-facts').value.trim(),
+      source:  document.getElementById('d-source').value.trim() || 'manual',
+      body:    document.getElementById('d-body').value.trim(),
+    })
+    // Clear form
+    ;['d-title','d-summary','d-topics','d-facts','d-source','d-body']
+      .forEach(id => { document.getElementById(id).value = '' })
+    await loadAll()
+    renderLibrary()
+    toast(`Created article ${res.formatted_id}`, 'ok')
+    showView('library')
+  } catch (e) {
+    toast('Create failed: ' + e.message, 'err')
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* Chat                                                                       */
+/* ────────────────────────────────────────────────────────────────────────── */
+function renderChat() {
+  const el = document.getElementById('chat-messages')
+  if (!S.chat.length) {
+    el.innerHTML = `
+      <div class="empty" style="margin-top:40px">
+        <div class="empty-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        </div>
+        <div class="empty-title">Ask anything about your knowledge base</div>
+        <div class="empty-sub">The agent searches your wiki articles to answer.</div>
+      </div>`
+    return
+  }
+  el.innerHTML = S.chat.map(m => {
+    const av = m.role === 'user' ? 'You' : 'AI'
+    return `
+      <div class="msg ${m.role}">
+        <div class="msg-av">${av}</div>
+        <div class="msg-bubble${m.err ? ' err' : ''}${m.typing ? ' typing' : ''}">${esc(m.content)}</div>
+      </div>`
+  }).join('')
+  el.scrollTop = el.scrollHeight
+}
+
+async function handleChatSend() {
+  const input = document.getElementById('chat-input')
+  const msg = input.value.trim()
+  if (!msg || S.chatBusy) return
+  input.value = ''
+  input.style.height = 'auto'
+  S.chat.push({ role: 'user', content: msg })
+  S.chat.push({ role: 'assistant', content: '…', typing: true })
+  renderChat()
+  S.chatBusy = true
+  document.getElementById('chat-send').disabled = true
+  try {
+    const res = await chatSend(msg)
+    S.chat.pop()
+    S.chat.push({ role: 'assistant', content: res.response, err: res.error })
+  } catch (e) {
+    S.chat.pop()
+    S.chat.push({ role: 'assistant', content: 'Error: ' + e.message, err: true })
+  } finally {
+    S.chatBusy = false
+    document.getElementById('chat-send').disabled = false
+    renderChat()
+    input.focus()
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* Utils                                                                      */
+/* ────────────────────────────────────────────────────────────────────────── */
+function esc(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+}
+
+function shortErr(s) {
+  return s.length > 120 ? s.slice(0, 120) + '…' : s
+}
+
+let toastTimer
+function toast(msg, type = 'ok') {
+  const el = document.getElementById('toast')
+  el.textContent = msg
+  el.className = `show ${type}`
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200)
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/* Init                                                                       */
+/* ────────────────────────────────────────────────────────────────────────── */
+async function init() {
+  // Nav
+  document.querySelectorAll('.nav-item').forEach(el =>
+    el.addEventListener('click', () => { showView(el.dataset.view); renderChat() })
+  )
+
+  // Toggle list/graph
+  document.getElementById('btn-list').addEventListener('click', () => {
+    S.mode = 'list'
+    document.getElementById('btn-list').classList.add('active')
+    document.getElementById('btn-graph').classList.remove('active')
+    renderLibrary()
+  })
+  document.getElementById('btn-graph').addEventListener('click', () => {
+    S.mode = 'graph'
+    document.getElementById('btn-graph').classList.add('active')
+    document.getElementById('btn-list').classList.remove('active')
+    renderLibrary()
+  })
+
+  // Search
+  document.getElementById('search').addEventListener('input', e => {
+    S.search = e.target.value
+    renderLibrary()
+  })
+
+  // Filter chips
+  document.querySelectorAll('.chip').forEach(el =>
+    el.addEventListener('click', () => {
+      S.filter = el.dataset.filter
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'))
+      el.classList.add('active')
+      renderLibrary()
+    })
+  )
+
+  // Ingest tabs
+  document.querySelectorAll('.tab').forEach(el =>
+    el.addEventListener('click', () => setTab(el.dataset.tab))
+  )
+
+  // File drop zone
+  const dz = document.getElementById('drop-zone')
+  const fi = document.getElementById('file-input')
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over') })
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'))
+  dz.addEventListener('drop', e => {
+    e.preventDefault()
+    dz.classList.remove('drag-over')
+    const f = e.dataTransfer.files[0]
+    if (f) setFile(f)
+  })
+  fi.addEventListener('change', e => { if (e.target.files[0]) setFile(e.target.files[0]) })
+
+  // Chat input
+  const ci = document.getElementById('chat-input')
+  ci.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleChatSend() }
+  })
+  ci.addEventListener('input', () => {
+    ci.style.height = 'auto'
+    ci.style.height = Math.min(ci.scrollHeight, 120) + 'px'
+  })
+
+  // Graph resize observer
+  new ResizeObserver(() => {
+    if (S.mode === 'graph') renderGraph(filteredWikis())
+  }).observe(document.getElementById('graph-view'))
+
+  // Load data
+  await loadAll()
+  renderLibrary()
+  renderChat()
+  updateStats()
+}
+
+function setFile(f) {
+  S.ingestFile = f
+  const fn = document.getElementById('drop-filename')
+  fn.textContent = f.name
+  document.getElementById('btn-file-ingest').disabled = false
+}
+
+window.addEventListener('DOMContentLoaded', init)
+
+// Global expose for inline handlers
+Object.assign(window, {
+  showView, openWiki, editWiki, closePanel, promptDelete, doDelete,
+  toggleEdit, saveEdit, handleFileIngest, handleTextProcess, handleTextSubmit,
+  handleDirectCreate, handleChatSend, graphZoomIn, graphZoomOut, graphReset,
+})
+</script>
+</body>
+</html>

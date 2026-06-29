@@ -1,6 +1,7 @@
 fastapi
 uvicorn[standard]
 python-multipart
+aiofiles
 PyMuPDF
 python-docx
 python-pptx
